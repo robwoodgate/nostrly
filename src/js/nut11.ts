@@ -39,7 +39,7 @@ const isRegtestMint = (url: string): boolean =>
  * @return {Promise<string[]>} Promise to return array of mint urls
  */
 export const getNut11Mints = async (
-  auditorApiUrl: string = "https://auditor.regtest.macadamia.cash/api",
+  auditorApiUrl: string = "https://audit.imf.gg/api",
 ): Promise<string[]> => {
   const discoveredMints: Array<string> = [];
   try {
