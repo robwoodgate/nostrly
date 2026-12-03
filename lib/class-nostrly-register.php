@@ -148,7 +148,9 @@ class NostrlyRegister
      */
     public function enqueue_scripts(): void
     {
-        wp_register_script('nostrly-register', NOSTRLY_URL.'assets/js/nostrly-register.min.js', ['nostrly-vendor'], NOSTRLY_VERSION, false); // NB: head
+        // A copy of https://paidinsats.com/paylink.js (PaidInSats.version says which)
+        wp_register_script('paidinsats-paylink', NOSTRLY_URL.'assets/js/paylink.js', [], NOSTRLY_VERSION, false);
+        wp_register_script('nostrly-register', NOSTRLY_URL.'assets/js/nostrly-register.min.js', ['nostrly-vendor', 'paidinsats-paylink'], NOSTRLY_VERSION, false); // NB: head
         wp_register_script('confetti', 'https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js', [], NOSTRLY_VERSION, false); // NB: head
         wp_register_style('nostrly-register', NOSTRLY_URL.'assets/css/register.css', [], NOSTRLY_VERSION);
     }
@@ -253,7 +255,7 @@ class NostrlyRegister
     /**
      * Creates a lightning invoice for a name, via Paid in Sats.
      *
-     * @return JSON {"amount":65000,"token":"abc123...","payment_request":"lnbc1...","payment_hash":"..."}
+     * @return JSON {"amount":65000,"token":"abc123...","pay_url":"https://..."}
      */
     public function ajax_nostrly_checkout()
     {
@@ -299,14 +301,13 @@ class NostrlyRegister
             'memo' => "Nostrly: {$name}",
             'external_reference' => "nostrly:{$name}:{$pubkey}",
         ]);
-        if (empty($payment['payment_request'])) {
+        if (empty($payment['pay_url'])) {
             wp_send_json_error(['message' => 'There was a problem creating the invoice. Please contact us']);
         }
         $data = [
             'amount' => (int) $payment['total_sats'],
             'token' => $payment['id'],
-            'payment_request' => $payment['payment_request'],
-            'payment_hash' => $payment['payment_hash'],
+            'pay_url' => esc_url_raw($payment['pay_url']),
         ];
 
         // Reserve the name for as long as the invoice is open

@@ -4,6 +4,7 @@
 /.github/** export-ignore
 /.gitignore export-ignore
 /.npmrc export-ignore
+/.prettierignore export-ignore
 /.well-known/** export-ignore
 /AGENTS.md export-ignore
 /README.md export-ignore

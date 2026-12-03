@@ -10,6 +10,11 @@ declare const nostrly_ajax: {
   domain: string;
 };
 
+// The vendored Paid in Sats script (assets/js/paylink.js)
+declare const PaidInSats: {
+  invoice(payUrl: string): Promise<{ invoice: string | null; state: string }>;
+};
+
 type WpAjaxResponse<T = any> = { success: boolean; data: T };
 
 type AvailablityResponse = {
@@ -23,8 +28,8 @@ type AvailablityResponse = {
 type CheckoutResponse = {
   amount: number;
   token: string;
-  payment_request: string;
-  payment_hash: string;
+  pay_url?: string;
+  payment_request?: string; // orders saved before pay links
   message?: string; // errors
 };
 
@@ -343,29 +348,42 @@ jQuery(function ($) {
   }
 
   // Initialize stage 1 for payment processing
-  function initPaymentProcessing(data: CheckoutResponse, name: string) {
+  async function initPaymentProcessing(data: CheckoutResponse, name: string) {
     stage = 1;
-    const img =
-      "https://quickchart.io/chart?cht=qr&chs=200x200&chl=" +
-      data.payment_request;
     console.log(data);
     $(".preamble").hide();
     $("#pick-name").hide();
     $("#pay-invoice").show();
-
-    $("#invoice-link").attr("href", `lightning:${data.payment_request}`);
-    $("#cashu-link").attr(
-      "href",
-      `/cashu-redeem/?autopay=1&ln=${data.payment_request}`,
-    );
     $("#name-to-register, #name-registered").text(`${name}@${domain}`);
     $("#amount-to-pay").text(shorten(data.amount as number) + " sats");
-    $("#payment-hash").val(data.payment_hash);
-    $("#invoice-img").attr("src", img);
-
-    setupCopyButton("#invoice-copy", data.payment_request);
-    setupCopyTextArea("#payment-hash");
     setupCancelButton();
+
+    // No invoice means paid or expired, which the status check below reports
+    let invoice = data.payment_request ?? null;
+    if (!invoice && data.pay_url) {
+      try {
+        invoice = (await PaidInSats.invoice(data.pay_url)).invoice;
+      } catch (e) {
+        console.error(e);
+        try {
+          localStorage.removeItem("nostrly-order");
+        } catch {}
+        stage = 0;
+        $("#pick-name").show();
+        $("#pay-invoice").hide();
+        displayError("Error: could not fetch the invoice. Please try again.");
+        return;
+      }
+    }
+    if (invoice) {
+      $("#invoice-link").attr("href", `lightning:${invoice}`);
+      $("#cashu-link").attr("href", `/cashu-redeem/?autopay=1&ln=${invoice}`);
+      $("#invoice-img").attr(
+        "src",
+        "https://quickchart.io/chart?cht=qr&chs=200x200&chl=" + invoice,
+      );
+      setupCopyButton("#invoice-copy", invoice);
+    }
 
     let done = false;
     function checkPaymentStatus() {
@@ -415,15 +433,6 @@ jQuery(function ($) {
     function setupCopyButton(selector: string, text: string) {
       $(selector).on("click", function () {
         copyTextToClipboard(text);
-      });
-    }
-
-    function setupCopyTextArea(selector: string): void {
-      $(selector).on({
-        click(this: HTMLInputElement | HTMLTextAreaElement) {
-          this.select();
-          copyTextToClipboard(this.value);
-        },
       });
     }
 
