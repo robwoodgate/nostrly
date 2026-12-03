@@ -123,9 +123,9 @@ class NostrlyRegister
                 <div id="payment-failed" style="display:none;">
                     <h2>Houston, we have a problem...</h2>
                     <p>Eek! Looks like registration failed for some reason.</p>
-                    <p>Please contact us to WITH the NPUB you used to register, and the payment hash below (if you completed payment).</p>
+                    <p>Your payment was received. Please contact us with the NPUB you used to register and the payment reference below.</p>
                     <p>We will get the registration completed or refund your payment if the name is not registerable.</p>
-                    <p><input type="text" id="payment-hash" maxlength="64"></p>
+                    <p><input type="text" id="payment-ref" maxlength="64" readonly></p>
                 </div>
                 <div id="payment-suceeded" style="display:none;">
                     <h2>Congratulations!</h2>
@@ -354,7 +354,7 @@ class NostrlyRegister
             }
             if (is_wp_error($user)) {
                 error_log('nostrly_pmtcheck: '.$token.' '.$user->get_error_message());
-                wp_send_json_error(['message' => 'Account creation failed. Please contact us.']);
+                wp_send_json_error(['message' => 'Account creation failed. Please contact us.', 'failed' => true]);
             }
         }
 

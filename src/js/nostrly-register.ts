@@ -37,6 +37,7 @@ type PaymentResponse = {
   paid: boolean;
   password: string;
   message?: string; // errors
+  failed?: boolean; // paid, but the account could not be created
 };
 
 type SavedOrder = {
@@ -411,6 +412,19 @@ jQuery(function ($) {
       // $(".preamble").hide();
       // $("#pick-name").hide();
       console.log(res);
+      if (!res.success && res.data.failed) {
+        done = true;
+        $("#pay-invoice").hide();
+        $("#payment-failed").show();
+        // The Paid in Sats payment id, without the claim code
+        $("#payment-ref")
+          .val(data.token.split(".")[0])
+          .on("click", function (this: HTMLInputElement) {
+            this.select();
+            copyTextToClipboard(this.value);
+          });
+        return;
+      }
       if (!res.success && res.data.message) {
         done = true;
         $("#pick-name").show();
