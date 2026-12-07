@@ -36,7 +36,8 @@ class NostrlyRegister
         'master', 'owner', 'superuser', 'superadmin', 'support', 'help', 'contact',
         'enquires', 'press', 'pr', 'staff', 'moderator', 'mod', 'operator', 'ops',
         'security', 'secure', 'manager', 'control', 'boss', 'chief', 'head', 'lead',
-        'director', 'nostr', 'nostrly'];
+        'director', 'nostr', 'nostrly', 'system', 'test', 'tester', 'testing', 'demo',
+        'example'];
 
     protected const RESERVED = [
         'rob', 'ben', 'sam', 'heidi', 'satoshi', 'nakamoto', 'bitcoin', 'btc',
