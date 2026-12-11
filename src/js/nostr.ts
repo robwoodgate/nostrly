@@ -852,7 +852,7 @@ export async function getV3SpendConfig(
   nip07Pubkey?: string,
   preimage?: string,
 ): Promise<{ privkey?: string[]; scriptPath?: ScriptPathPlan[] }> {
-  const opts = privkeys.length ? { privkeys } : undefined;
+  const opts = privkeys.length ? { privkey: privkeys } : undefined;
   const plans = await wallet.planScriptPaths(proofs, { ...opts, preimage });
   const nostr = window?.nostr;
   const nip07 =
@@ -863,18 +863,19 @@ export async function getV3SpendConfig(
     const planned = new Set(plans.map((p) => p.secret));
     for (const proof of proofs.filter(isBlsProof)) {
       if (planned.has(proof.secret)) continue;
-      const spend = await wallet.spendOptions(proof, opts);
+      const [spend] = wallet.spendOptions([proof], { ...opts, preimage });
       if (spend.keyPath) continue;
       const leaf = spend.script.find(
         (o) =>
-          CashuNip07.completes(o, nip07.pubkey) && (!o.leaf.hash || preimage),
+          CashuNip07.completes(o, nip07.pubkey) &&
+          (o.leaf.type !== "hashlock" || preimage),
       );
       if (leaf) {
         plans.push({
           secret: proof.secret,
           leafIndex: leaf.leafIndex,
           cosign: CashuNip07.cosign(nip07.nostr),
-          ...(leaf.leaf.hash && { preimage }),
+          ...(leaf.leaf.type === "hashlock" && { preimage }),
         });
       }
     }

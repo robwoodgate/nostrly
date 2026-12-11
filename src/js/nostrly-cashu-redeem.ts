@@ -445,9 +445,9 @@ jQuery(function ($) {
         let spendable = true;
         if (keyPath.kind !== "bearer") {
           const keys = v3SpendKeys();
-          const spend = wallet.spendOptions(
-            proof,
-            keys.length ? { privkeys: keys } : undefined,
+          const [spend] = wallet.spendOptions(
+            [proof],
+            keys.length ? { privkey: keys } : undefined,
           );
           spendable =
             spend.keyPath ||

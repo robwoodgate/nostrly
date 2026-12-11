@@ -15,6 +15,9 @@ import {
   verifyP2PKSpendingConditions,
   schnorrVerifyDigest,
   schnorrVerifyMessage,
+  taggedHash,
+  bytesToHex,
+  hexToBytes,
   parseNutrootLeafHex,
   Amount,
   Proof,
@@ -24,8 +27,8 @@ import {
   CashuNip07,
   type ProofState,
   type ReceiveConfig,
-  type SpendOption,
-  type SpendOptions,
+  type LeafSpendOption,
+  type ProofSpendOptions,
 } from "@cashu/cashu-ts";
 import { decode as emojiDecode, encode as emojiEncode } from "./emoji-encoder";
 import {
@@ -89,10 +92,10 @@ jQuery(function ($) {
   ];
   // A leaf the extension can complete: read at call time, since extensions may
   // inject window.nostr after this script runs
-  const extensionCanSign = (opt: SpendOption) =>
+  const extensionCanSign = (opt: LeafSpendOption) =>
     Boolean(nip07Pubkey && window.nostr && CashuNip07.canSign(window.nostr)) &&
     CashuNip07.completes(opt, nip07Pubkey!) &&
-    (!opt.leaf.hash || !!preimage);
+    (opt.leaf.type !== "hashlock" || !!preimage);
   const logger = new ConsoleLogger("debug");
 
   // DOM elements
@@ -314,12 +317,20 @@ jQuery(function ($) {
   // secret into the same leaf shape as a nutroot tree
   const spendLeaves = () => {
     try {
-      return wallet && proofs[0] ? wallet.spendOptions(proofs[0]).script : [];
+      return wallet && proofs[0]
+        ? wallet.spendOptions([proofs[0]])[0].script
+        : [];
     } catch {
       return [];
     }
   };
-  const hashLeaf = () => spendLeaves().find((o) => o.leaf.type === "hashlock");
+  const hashLeaf = () =>
+    spendLeaves().find(
+      (
+        o,
+      ): o is LeafSpendOption & { leaf: { type: "hashlock"; hash: string } } =>
+        o.leaf.type === "hashlock",
+    );
   const refundLeaf = () =>
     spendLeaves().find((o) => o.leaf.type === "after" && o.leaf.keys.length);
   const refundAt = () => refundLeaf()?.availableAt;
@@ -336,7 +347,7 @@ jQuery(function ($) {
     if (!privkeys.length || !wallet || !proofs[0]) return false;
     try {
       return wallet
-        .spendOptions(proofs[0], { privkeys })
+        .spendOptions([proofs[0]], { privkey: privkeys })[0]
         .script.some(
           (o) => o.leaf.type === "hashlock" && o.blockedBy === "preimage",
         );
@@ -389,7 +400,7 @@ jQuery(function ($) {
       // Their refund key is the key the counter-lock is made out to; the
       // expiry lands halfway to their refund so the secret holder runs out first
       const params = new URLSearchParams({
-        hash: hl.leaf.hash!,
+        hash: hl.leaf.hash,
         pubkey: refund.leaf.keys[0],
         expiry: String(Math.floor((Date.now() / 1000 + at) / 2)),
       });
@@ -528,7 +539,7 @@ jQuery(function ($) {
     }
     const hl = hashLeaf();
     if (hl) {
-      html += `<li>Hashlock: ${preimage ? "secret provided" : "needs its secret"} (${hl.leaf.hash!.slice(0, 8)}…)</li>`;
+      html += `<li>Hashlock: ${preimage ? "secret provided" : "needs its secret"} (${hl.leaf.hash.slice(0, 8)}…)</li>`;
     }
 
     const mainRemaining = Math.max(
@@ -658,12 +669,13 @@ jQuery(function ($) {
       return;
     }
     const privkeys = signingKeys();
-    let spend: SpendOptions;
+    let spend: ProofSpendOptions;
     try {
-      spend = await wallet.spendOptions(
-        proof,
-        privkeys.length ? { privkeys } : undefined,
-      );
+      // A verified preimage makes its hashlock leaf satisfiable once the keys are held
+      [spend] = wallet.spendOptions([proof], {
+        ...(privkeys.length && { privkey: privkeys }),
+        ...(preimage && { preimage }),
+      });
     } catch (e) {
       console.error("spendOptions error:", e);
       toastr.error(
@@ -672,10 +684,8 @@ jQuery(function ($) {
       return;
     }
     const keyPath = describeV3KeyPath(proof);
-    const canSpend = (o: SpendOption) =>
-      o.satisfiable ||
-      extensionCanSign(o) ||
-      (o.blockedBy === "preimage" && !!preimage);
+    const canSpend = (o: LeafSpendOption) =>
+      o.satisfiable || extensionCanSign(o);
     spendAuthorised = spend.keyPath || spend.script.some(canSpend);
     // A silent re-render after a paste or NIP-07 click reads as a broken button
     if (attempted) {
@@ -735,6 +745,15 @@ jQuery(function ($) {
     if (spend.script.length) {
       html += `<strong>Script Leaves (any ONE unlocks the token):</strong><ul>`;
       for (const opt of spend.script) {
+        if (opt.leaf.type === "unknown") {
+          // A leaf type a later NUT defines: nobody can spend it here, but a mint that lists it might
+          const where =
+            opt.blockedBy === "unlisted"
+              ? "this mint does not support it, so it adds no spend path"
+              : "this mint may support it, so someone else may be able to spend through it";
+          html += `<li class="pending"><span class="status-icon"></span>Leaf ${opt.leafIndex + 1}: unknown leaf type (version ${opt.leaf.version}, type ${opt.leaf.leafType}): ${where}</li>`;
+          continue;
+        }
         if (!isConditionLeaf(opt.leaf)) {
           // A commitment leaf has no keys and no signer, so it gets no status. Show the
           // digest in full: checking it against the data it binds is the point of the leaf.
@@ -745,13 +764,16 @@ jQuery(function ($) {
         let status = "";
         const extSign = extensionCanSign(opt);
         if (opt.satisfiable) {
-          status = " - unlockable with your key";
+          status =
+            opt.leaf.type === "hashlock"
+              ? " - unlockable with your key and this secret"
+              : " - unlockable with your key";
         } else if (extSign) {
           status = " - unlockable with your Nostr extension";
         } else if (opt.blockedBy === "preimage") {
-          status = preimage
-            ? " - unlockable with your key and this secret"
-            : " - needs its secret";
+          status = " - needs its secret";
+        } else if (opt.blockedBy === "unlisted") {
+          status = " - this mint does not support this leaf type";
         } else if (opt.blockedBy === "locktime") {
           status = " - not yet active"; // the leaf text already names the date
         } else if (privkeys.length) {
@@ -783,6 +805,13 @@ jQuery(function ($) {
         keyPath.kind === "bearer" && !spend.script.length
           ? `<p class="summary">Unlock below to sweep into a fresh token only you hold (invalidates this one).</p>`
           : `<p class="summary">Unlock below to convert into a normal token, spendable in any Cashu wallet.</p>`;
+      // Spendable is not sole control: say when someone else can race the unlock
+      const now = Date.now() / 1000;
+      if (spend.soleSpenderUntil <= now) {
+        html += `<p class="summary">Someone else can also spend this token now, so unlock it soon.</p>`;
+      } else if (spend.soleSpenderUntil < Number.MAX_SAFE_INTEGER) {
+        html += `<p class="summary">Only you can spend this until ${fmtDate(spend.soleSpenderUntil)}, when another party can too.</p>`;
+      }
       $unlockDiv.show();
     } else {
       if (keyPath.kind === "receiver-keyed" || spend.script.length) {
@@ -843,10 +872,18 @@ jQuery(function ($) {
               throw new Error("a commitment leaf is not a spending path");
             }
             const sigs = parsed.signatures ?? [];
+            // NUT-10: script-path signatures sign the script digest, not the input digest
+            const scriptDigest = bytesToHex(
+              taggedHash(
+                "Cashu_NutrootScript",
+                hexToBytes(state.input_digest!),
+                taggedHash("Cashu_NutrootLeaf", hexToBytes(leafHex)),
+              ),
+            );
             const signers = leaf.keys.filter((key) =>
               sigs.some((sig) => {
                 try {
-                  return schnorrVerifyDigest(sig, state.input_digest!, key);
+                  return schnorrVerifyDigest(sig, scriptDigest, key);
                 } catch {
                   return false;
                 }
@@ -865,7 +902,7 @@ jQuery(function ($) {
                   ? `: ${signers.map((k) => shortHex(k)).join(", ")}`
                   : ""),
             });
-            if (leaf.hash) {
+            if (leaf.type === "hashlock") {
               const preimage = parsed.preimage;
               const preOk = !!preimage && verifyHTLCHash(preimage, leaf.hash);
               allOk &&= preOk;

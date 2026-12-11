@@ -755,11 +755,7 @@ jQuery(function ($) {
   // holding the token can read who it names
   const buildLock = () => {
     if (lockType === "auditable") {
-      return new LockBuilder().addLeaf({
-        type: "threshold",
-        n: 1,
-        keys: [lockP2PK],
-      });
+      return new LockBuilder().addMainPubkey(lockP2PK).scriptOnly();
     }
     const lock = new LockBuilder()
       .addMainPubkey(lockKeys)
@@ -844,7 +840,7 @@ jQuery(function ($) {
     // threshold above the key count) once the form is otherwise complete
     if (isV3Mint && typeReady) {
       try {
-        const issues = buildLock().validate("nutroot");
+        const issues = wallet.validateLock(buildLock());
         if (issues.length) {
           toastr.error(issues[0].message);
           setOrderButtonState(true);

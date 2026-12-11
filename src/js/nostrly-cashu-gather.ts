@@ -120,7 +120,7 @@ jQuery(function ($) {
       // spend them through their first satisfiable leaf
       const plans = await wallet.planScriptPaths(
         validSignedProofs,
-        privkeys.length ? { privkeys } : undefined,
+        privkeys.length ? { privkey: privkeys } : undefined,
       );
       if (plans.length) config.scriptPath = plans;
       const newProofs = await withStaleRetry(() =>

@@ -1665,7 +1665,7 @@ class NostrlyTools
 
                     <div class="checks">
                         <div><input type="checkbox" id="req-blind" checked> <label class="inline" for="req-blind">{$blind_label}</label></div>
-                        <div><input type="checkbox" id="req-legacy" checked> <label class="inline" for="req-legacy">{$legacy_label}</label></div>
+                        <div><input type="checkbox" id="req-legacy"> <label class="inline" for="req-legacy">{$legacy_label}</label></div>
                         <div><input type="checkbox" id="req-single"> <label class="inline" for="req-single">{$single_label}</label></div>
                     </div>
 

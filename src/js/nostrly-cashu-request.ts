@@ -118,8 +118,7 @@ jQuery(function ($) {
 
   // Builds the request from the form. Returns undefined while the form is
   // incomplete, so typing does not spray errors.
-  function buildRequest():
-    { pr: PaymentRequest; omittedNut10?: string } | undefined {
+  function buildRequest(): { pr: PaymentRequest } | undefined {
     const unit = (($unit.val() as string) || "sat").trim().toLowerCase();
     const amountRaw = ($amount.val() as string)?.trim();
     const amount = amountRaw ? Number(amountRaw) : 0;
@@ -174,9 +173,10 @@ jQuery(function ($) {
     if (nprofile === null) return undefined; // typed, but not valid yet
     if (nprofile) builder.addNostrTransport(nprofile, ["17"]);
 
-    // legacy: nut10 rides alongside for payers that predate v3 keysets
-    builder.lock(lock, { legacy: $legacy.is(":checked") });
-    return { pr: builder.build(), omittedNut10: builder.omitted.nut10 };
+    // Checked, nut10 rides alongside for payers that predate v3 keysets, and the
+    // builder throws when it cannot express the lock (shown in place of the request)
+    builder.lock(lock, $legacy.is(":checked") ? undefined : { legacy: false });
+    return { pr: builder.build() };
   }
 
   // The delivery field takes an npub or a full nprofile. An npub carries no
@@ -230,10 +230,7 @@ jQuery(function ($) {
   }
 
   // One renderer for both panels: what this request asks of a payer
-  function renderSummary(
-    pr: PaymentRequest,
-    opts?: { omittedNut10?: string },
-  ): string {
+  function renderSummary(pr: PaymentRequest): string {
     const unit = pr.unit ?? "sat";
     let html = "<ul>";
     html += `<li>Amount: ${pr.amount ? esc(formatAmount(pr.amount, unit)) : `any amount, in ${esc(unit)}`}</li>`;
@@ -298,10 +295,6 @@ jQuery(function ($) {
     if (!nutroot && !pr.nut10) {
       html += `<li>No lock: any wallet can pay, and the proofs arrive unlocked.</li>`;
     }
-    if (opts?.omittedNut10) {
-      // The builder says why it left the pre-v3 encoding out (eg blinding removes the verbatim key)
-      html += `<li>No legacy fallback: ${esc(opts.omittedNut10)}.</li>`;
-    }
     html += "</ul>";
     return html;
   }
@@ -326,7 +319,7 @@ jQuery(function ($) {
     $output.val(built.pr.toEncodedRequest());
     $outputWrap.show();
     $summary.html(
-      `<strong>This request asks a payer for:</strong>${renderSummary(built.pr, built)}`,
+      `<strong>This request asks a payer for:</strong>${renderSummary(built.pr)}`,
     );
   }
 
@@ -455,7 +448,7 @@ jQuery(function ($) {
   ): Promise<{ spendable: boolean; reason?: string }> {
     const wallet = new Wallet(payload.mint, { unit: payload.unit });
     for (const proof of payload.proofs) {
-      const spend = wallet.spendOptions(proof, { privkeys });
+      const [spend] = wallet.spendOptions([proof], { privkey: privkeys });
       if (spend.spendable) continue;
       const when = spend.availableAt
         ? new Date(spend.availableAt * 1000).toLocaleString()
@@ -466,7 +459,8 @@ jQuery(function ($) {
         locktime: `one of its conditions does not unlock until ${when}`,
         threshold: "it needs more signing keys than you gave",
         preimage: "it needs a preimage you do not hold",
-        commit: "it is a commitment leaf, which nobody can spend through",
+        unlisted:
+          "its only spend path is a leaf type this mint does not support",
       };
       return {
         spendable: false,
@@ -494,7 +488,7 @@ jQuery(function ($) {
     try {
       const wallet = await getWalletWithUnit(payload.mint, payload.unit);
       return wallet.isPaymentRequestSatisfied(pr, payload.proofs, undefined, {
-        privkeys: privkey,
+        privkey,
       })
         ? undefined
         : "short of the amount you asked for, once input fees are counted";
