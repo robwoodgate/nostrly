@@ -532,10 +532,12 @@ jQuery(function ($) {
     return [...(pasted ? [pasted] : []), ...nip07Privkeys];
   };
 
-  // Puts proofs back in the token field, and its saved copy, for another try
+  // Puts proofs back in the token field, and its saved copy, for another try.
+  // Autopay is switched off first, so a failing melt is never retried by itself.
   const restoreToken = async (restored: Proof[]) => {
     const newToken = getEncodedToken({ mint: mintUrl, unit, proofs: restored });
     localStorage.setItem("nostrly-cashu-token", newToken);
+    autopay = "";
     $token.val(newToken);
     await processToken();
   };
