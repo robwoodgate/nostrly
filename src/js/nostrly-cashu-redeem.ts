@@ -532,6 +532,14 @@ jQuery(function ($) {
     return [...(pasted ? [pasted] : []), ...nip07Privkeys];
   };
 
+  // Puts proofs back in the token field, and its saved copy, for another try
+  const restoreToken = async (restored: Proof[]) => {
+    const newToken = getEncodedToken({ mint: mintUrl, unit, proofs: restored });
+    localStorage.setItem("nostrly-cashu-token", newToken);
+    $token.val(newToken);
+    await processToken();
+  };
+
   // Sign proofs if any are locked
   const signProofs = async (proofs: Proof[]) => {
     const lockedProofs = proofs.some((p) => p.secret.includes("P2PK"));
@@ -686,7 +694,17 @@ jQuery(function ($) {
           w.meltProofsBolt11(meltQuote, meltProofs, meltConfig),
         );
       } catch (e) {
-        if (!(e instanceof MeltChangeError)) throw e;
+        if (!(e instanceof MeltChangeError)) {
+          // The swap spent the pasted token, so its replacement must not be lost
+          if (meltProofs !== proofs) {
+            await restoreToken([...keep, ...meltProofs]);
+            throw new Error(
+              `${getErrorMessage(e).replace(/\.$/, "")}. Your token was swapped: the field now holds its replacement`,
+              { cause: e },
+            );
+          }
+          throw e;
+        }
         // The melt was paid but the change could not be built; rebuild it
         // from the quote's signatures rather than losing the balance
         const sigs = e.quote.change ?? [];
