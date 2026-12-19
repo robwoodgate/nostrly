@@ -27,9 +27,11 @@ const DEFAULT_MINTS = [
 const supportsNip61 = (info: any): boolean =>
   info?.nuts?.[11]?.supported === true && info?.nuts?.[12]?.supported === true;
 
-// The auditor also lists test mints, whose tokens have no value
-const isRegtestMint = (url: string): boolean =>
-  /^https?:\/\/([^/]+\.)?regtest\./i.test(url);
+// The auditor also lists test mints, whose tokens have no value: regtest hosts
+// and mints that set the NUT-06 demo flag. They show only on pages opened
+// with ?test, like the local test mint.
+const isTestMint = (url: string, info: any): boolean =>
+  /^https?:\/\/([^/]+\.)?regtest\./i.test(url) || info?.demo === true;
 
 /**
  * Get the list of NUT11 mint URLs
@@ -42,6 +44,7 @@ export const getNut11Mints = async (
   auditorApiUrl: string = "https://audit.imf.gg/api",
 ): Promise<string[]> => {
   const discoveredMints: Array<string> = [];
+  const showTest = new URLSearchParams(window.location.search).has("test");
   try {
     const response = await fetch(`${auditorApiUrl}/mints/`, {
       signal: AbortSignal.timeout(10000),
@@ -57,13 +60,17 @@ export const getNut11Mints = async (
       } catch {
         return;
       }
-      if (!supportsNip61(info) || isRegtestMint(mint.url)) return;
+      if (!supportsNip61(info)) return;
+      if (!showTest && isTestMint(mint.url, info)) return;
       if (discoveredMints.indexOf(mint.url) === -1) {
         discoveredMints.push(mint.url);
       }
     });
     if (!discoveredMints.length) throw new Error("No NUT-11 mints listed");
-    localStorage.setItem(MINT_LIST_KEY, JSON.stringify(discoveredMints));
+    // The fallback cache serves pages without ?test, so it holds no test mints
+    if (!showTest) {
+      localStorage.setItem(MINT_LIST_KEY, JSON.stringify(discoveredMints));
+    }
     return discoveredMints;
   } catch (e) {
     console.error("Mint auditor unavailable, using fallback list:", e);
