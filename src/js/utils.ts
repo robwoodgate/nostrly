@@ -8,6 +8,8 @@ import {
   classifyNutrootSpendInfo,
   parseNutrootLeafHex,
   StaleKeysetError,
+  createRequestLimiter,
+  setGlobalRequestOptions,
   type AmountLike,
   type GetInfoResponse,
   type KeyChainCache,
@@ -19,6 +21,11 @@ import confetti from "canvas-confetti";
 import { decode } from "@gandlaf21/bolt11-decode";
 
 type CurrencyUnit = "btc" | "sat" | "msat" | string;
+
+// Keep each mint under its rate limit: strict mints answer bursts with 429s
+setGlobalRequestOptions({
+  limiter: createRequestLimiter({ max: 24, perMs: 60_000 }),
+});
 const TOKEN_HISTORY_KEY = "cashu.lockedTokens";
 
 interface MintData {
