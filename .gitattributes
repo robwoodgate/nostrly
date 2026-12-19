@@ -17,5 +17,7 @@
 /src/** export-ignore
 /tsconfig.json export-ignore
 /webpack.config.js export-ignore
+/.wp-env.json export-ignore
+/scripts/** export-ignore
 /vendor/**/test/** export-ignore
 /vendor/**/tests/** export-ignore

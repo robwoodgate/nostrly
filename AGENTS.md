@@ -54,6 +54,12 @@ Because there is no test runner, use these focused checks:
 
 If a real test suite is added later, update this file with exact single-test commands.
 
+### Local WordPress (wp-env)
+
+- Needs Docker, `npm run build` and `composer install` first (the plugin folder is mounted as is).
+- `npm run wp-env:start`, then `npm run wp-env:seed` once for a page per tool (eg http://localhost:8890/cashu-nutlock/). `npm run wp-env:stop` when done.
+- Add `?test=1` to a cashu tool's URL to offer the test mint at `http://localhost:3338`, eg a CDK FakeWallet mint.
+
 ## Packaging
 
 - What ships is decided in one place: every file not git-ignored and not marked `export-ignore` in `.gitattributes`, plus the build outputs listed in `build.sh` (`outputs`).
