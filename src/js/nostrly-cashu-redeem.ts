@@ -450,11 +450,11 @@ jQuery(function ($) {
             keys.length ? { privkey: keys } : undefined,
           );
           spendable =
-            spend.keyPath ||
+            spend.canSpendKeyPath ||
             spend.script.some(
               (o) =>
                 o.satisfiable ||
-                (!!nip07Pubkey && CashuNip07.completes(o, nip07Pubkey)),
+                (!!nip07Pubkey && CashuNip07.completesLeaf(o, nip07Pubkey)),
             );
         }
         if (spendable) {

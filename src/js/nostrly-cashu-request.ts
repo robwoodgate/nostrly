@@ -175,7 +175,10 @@ jQuery(function ($) {
 
     // Checked, nut10 rides alongside for payers that predate v3 keysets, and the
     // builder throws when it cannot express the lock (shown in place of the request)
-    builder.lock(lock, $legacy.is(":checked") ? undefined : { legacy: false });
+    builder.lock(
+      lock,
+      $legacy.is(":checked") ? undefined : { only: "nutroot" },
+    );
     return { pr: builder.build() };
   }
 
@@ -459,7 +462,7 @@ jQuery(function ($) {
         locktime: `one of its conditions does not unlock until ${when}`,
         threshold: "it needs more signing keys than you gave",
         preimage: "it needs a preimage you do not hold",
-        unlisted:
+        "unlisted-by-mint":
           "its only spend path is a leaf type this mint does not support",
       };
       return {
@@ -487,11 +490,8 @@ jQuery(function ($) {
     }
     try {
       const wallet = await getWalletWithUnit(payload.mint, payload.unit);
-      return wallet.isPaymentRequestSatisfied(pr, payload.proofs, undefined, {
-        privkey,
-      })
-        ? undefined
-        : "short of the amount you asked for, once input fees are counted";
+      wallet.assertPaymentRequestSatisfied(pr, payload.proofs, { privkey });
+      return undefined;
     } catch (e) {
       return getErrorMessage(e, "does not match what you asked for");
     }

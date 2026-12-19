@@ -15,7 +15,7 @@ import {
   verifyP2PKSpendingConditions,
   schnorrVerifyDigest,
   schnorrVerifyMessage,
-  taggedHash,
+  nutrootScriptDigest,
   bytesToHex,
   hexToBytes,
   parseNutrootLeafHex,
@@ -93,8 +93,12 @@ jQuery(function ($) {
   // A leaf the extension can complete: read at call time, since extensions may
   // inject window.nostr after this script runs
   const extensionCanSign = (opt: LeafSpendOption) =>
-    Boolean(nip07Pubkey && window.nostr && CashuNip07.canSign(window.nostr)) &&
-    CashuNip07.completes(opt, nip07Pubkey!) &&
+    Boolean(
+      nip07Pubkey &&
+      window.nostr &&
+      CashuNip07.canSignTransaction(window.nostr),
+    ) &&
+    CashuNip07.completesLeaf(opt, nip07Pubkey!) &&
     (opt.leaf.type !== "hashlock" || !!preimage);
   const logger = new ConsoleLogger("debug");
 
@@ -686,7 +690,7 @@ jQuery(function ($) {
     const keyPath = describeV3KeyPath(proof);
     const canSpend = (o: LeafSpendOption) =>
       o.satisfiable || extensionCanSign(o);
-    spendAuthorised = spend.keyPath || spend.script.some(canSpend);
+    spendAuthorised = spend.canSpendKeyPath || spend.script.some(canSpend);
     // A silent re-render after a paste or NIP-07 click reads as a broken button
     if (attempted) {
       if (spendAuthorised) {
@@ -733,13 +737,13 @@ jQuery(function ($) {
     html += `<strong>Key Path:</strong><ul>`;
     html += `<li>Locked to&nbsp;<span style="font-family:monospace">${proof.secret.slice(0, 12)}...${proof.secret.slice(-12)}</span></li>`;
     const keyPathText =
-      keyPath.kind === "receiver-keyed" && spend.keyPath
+      keyPath.kind === "receiver-keyed" && spend.canSpendKeyPath
         ? "A blinded recipient key: your key unlocks it."
         : keyPath.text;
     const keyPathByDesign = keyPath.kind === "script-only";
     html += keyPathByDesign
       ? `<li>${keyPathText}</li>`
-      : `<li class="${spend.keyPath ? "signed" : "pending"}"><span class="status-icon"></span>${keyPathText}</li>`;
+      : `<li class="${spend.canSpendKeyPath ? "signed" : "pending"}"><span class="status-icon"></span>${keyPathText}</li>`;
     html += `</ul>`;
 
     if (spend.script.length) {
@@ -748,7 +752,7 @@ jQuery(function ($) {
         if (opt.leaf.type === "unknown") {
           // A leaf type a later NUT defines: nobody can spend it here, but a mint that lists it might
           const where =
-            opt.blockedBy === "unlisted"
+            opt.blockedBy === "unlisted-by-mint"
               ? "this mint does not support it, so it adds no spend path"
               : "this mint may support it, so someone else may be able to spend through it";
           html += `<li class="pending"><span class="status-icon"></span>Leaf ${opt.leafIndex + 1}: unknown leaf type (version ${opt.leaf.version}, type ${opt.leaf.leafType}): ${where}</li>`;
@@ -772,7 +776,7 @@ jQuery(function ($) {
           status = " - unlockable with your Nostr extension";
         } else if (opt.blockedBy === "preimage") {
           status = " - needs its secret";
-        } else if (opt.blockedBy === "unlisted") {
+        } else if (opt.blockedBy === "unlisted-by-mint") {
           status = " - this mint does not support this leaf type";
         } else if (opt.blockedBy === "locktime") {
           status = " - not yet active"; // the leaf text already names the date
@@ -781,7 +785,7 @@ jQuery(function ($) {
         }
         const rel = opt.availableAt ? inRelative(opt.availableAt) : "";
         html += `<li class="${canSpend(opt) ? "signed" : "pending"}"><span class="status-icon"></span>Leaf ${opt.leafIndex + 1}: ${describeNutrootLeaf(opt.leaf)}${rel && ` (${rel})`}${status}</li>`;
-        const held = new Set(opt.keys.map((k) => k.keyIndex));
+        const held = new Set(opt.heldKeys.map((k) => k.keyIndex));
         html += `<ul>`;
         opt.leaf.keys.forEach((pub, keyIndex) => {
           const npub = convertP2PKToNpub(pub);
@@ -807,10 +811,10 @@ jQuery(function ($) {
           : `<p class="summary">Unlock below to convert into a normal token, spendable in any Cashu wallet.</p>`;
       // Spendable is not sole control: say when someone else can race the unlock
       const now = Date.now() / 1000;
-      if (spend.soleSpenderUntil <= now) {
+      if (spend.noOtherSpenderUntil <= now) {
         html += `<p class="summary">Someone else can also spend this token now, so unlock it soon.</p>`;
-      } else if (spend.soleSpenderUntil < Number.MAX_SAFE_INTEGER) {
-        html += `<p class="summary">Only you can spend this until ${fmtDate(spend.soleSpenderUntil)}, when another party can too.</p>`;
+      } else if (spend.noOtherSpenderUntil < Number.MAX_SAFE_INTEGER) {
+        html += `<p class="summary">Only you can spend this until ${fmtDate(spend.noOtherSpenderUntil)}, when another party can too.</p>`;
       }
       $unlockDiv.show();
     } else {
@@ -874,10 +878,9 @@ jQuery(function ($) {
             const sigs = parsed.signatures ?? [];
             // NUT-10: script-path signatures sign the script digest, not the input digest
             const scriptDigest = bytesToHex(
-              taggedHash(
-                "Cashu_NutrootScript",
+              nutrootScriptDigest(
                 hexToBytes(state.input_digest!),
-                taggedHash("Cashu_NutrootLeaf", hexToBytes(leafHex)),
+                hexToBytes(leafHex),
               ),
             );
             const signers = leaf.keys.filter((key) =>
@@ -1067,7 +1070,10 @@ jQuery(function ($) {
       }
       ({ pubkey: nip07Pubkey, privkeys: nip07Privkeys } =
         await getNostrExtensionKeys());
-      if (!nip07Privkeys.length && !CashuNip07.canSign(window.nostr)) {
+      if (
+        !nip07Privkeys.length &&
+        !CashuNip07.canSignTransaction(window.nostr)
+      ) {
         toastr.warning(
           "No NIP-60 wallet keys found, and this signer cannot sign a Nutroot leaf directly.",
         );

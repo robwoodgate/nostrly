@@ -377,7 +377,7 @@ jQuery(function ($) {
   }
 
   function hasExtensionSigner(): boolean {
-    return !!window.nostr && CashuNip07.canSign(window.nostr);
+    return !!window.nostr && CashuNip07.canSignTransaction(window.nostr);
   }
 
   // A gift locked to the extension's own nostr key is claimed by asking the
@@ -396,7 +396,7 @@ jQuery(function ($) {
     if (held) return undefined;
     const extension = await CashuNip07.pubkey(window.nostr);
     if (extension.slice(-64).toLowerCase() !== x) return undefined;
-    return CashuNip07.signQuote(window.nostr);
+    return CashuNip07.quoteSigner(window.nostr);
   }
 
   // The extension will not hand over its identity key, but it will decrypt the

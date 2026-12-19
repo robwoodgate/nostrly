@@ -856,7 +856,7 @@ export async function getV3SpendConfig(
   const plans = await wallet.planScriptPaths(proofs, { ...opts, preimage });
   const nostr = window?.nostr;
   const nip07 =
-    nostr && nip07Pubkey && CashuNip07.canSign(nostr)
+    nostr && nip07Pubkey && CashuNip07.canSignTransaction(nostr)
       ? { nostr, pubkey: nip07Pubkey }
       : undefined;
   if (nip07) {
@@ -864,17 +864,17 @@ export async function getV3SpendConfig(
     for (const proof of proofs.filter(isBlsProof)) {
       if (planned.has(proof.secret)) continue;
       const [spend] = wallet.spendOptions([proof], { ...opts, preimage });
-      if (spend.keyPath) continue;
+      if (spend.canSpendKeyPath) continue;
       const leaf = spend.script.find(
         (o) =>
-          CashuNip07.completes(o, nip07.pubkey) &&
+          CashuNip07.completesLeaf(o, nip07.pubkey) &&
           (o.leaf.type !== "hashlock" || preimage),
       );
       if (leaf) {
         plans.push({
           secret: proof.secret,
           leafIndex: leaf.leafIndex,
-          cosign: CashuNip07.cosign(nip07.nostr),
+          cosign: CashuNip07.cosigner(nip07.nostr),
           ...(leaf.leaf.type === "hashlock" && { preimage }),
         });
       }
