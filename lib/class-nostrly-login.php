@@ -154,12 +154,8 @@ class NostrlyLogin
 
     public function ajax_nostrly_login()
     {
-        // Sanitize and verify nonce
-        $nonce = sanitize_text_field(wp_unslash($_POST['nonce'] ?? ''));
-        if (!wp_verify_nonce($nonce, 'nostrly-nonce')) {
-            wp_send_json_error(['message' => __('Session Expired. Please refresh the page and try again.', 'nostrly')]);
-            wp_die();
-        }
+        // Verify nonce
+        Nostrly::verify_ajax_nonce();
 
         // Sanitize input data
         $metadata = sanitize_text_field(wp_unslash($_POST['metadata'] ?? ''));

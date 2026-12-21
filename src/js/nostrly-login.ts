@@ -1,6 +1,7 @@
 import { SimplePool, Event } from "nostr-tools";
 import toastr from "toastr";
 import { getErrorMessage } from "./utils";
+import { wpPost } from "./wp-ajax";
 
 declare const nostrly_ajax: {
   relays: string[];
@@ -57,29 +58,23 @@ jQuery(function ($) {
       console.log("User metadata:", JSON.parse(usermeta.content));
 
       // Send login request to WordPress
-      $.ajax({
-        url: nostrly_ajax.ajax_url,
-        type: "POST",
-        data: {
+      try {
+        const response = await wpPost({
           action: "nostrly_login",
           authtoken: JSON.stringify(authToken),
           metadata: usermeta.content,
-          nonce: nostrly_ajax.nonce,
-        },
-        success: function (response) {
-          if (response.success) {
-            window.location.href = response.data.redirect;
-          } else {
-            alert(response.data.message);
-          }
-        },
-        error: function () {
-          alert("An error occurred. Please try again.");
-          $("#use_nostr_extension").text(
-            $("#use_nostr_extension").attr("data-orig") as string,
-          );
-        },
-      });
+        });
+        if (response.success) {
+          window.location.href = response.data.redirect;
+        } else {
+          alert(response.data.message);
+        }
+      } catch {
+        alert("An error occurred. Please try again.");
+        $("#use_nostr_extension").text(
+          $("#use_nostr_extension").attr("data-orig") as string,
+        );
+      }
     } catch (error) {
       console.error("Nostr login error:", error);
       throw error;

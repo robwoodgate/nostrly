@@ -236,10 +236,8 @@ class NostrlyRegister
      */
     public function ajax_nostrly_usrcheck()
     {
-        // Sanitize and verify nonce
-        if (!wp_verify_nonce($_POST['nonce'] ?? '', 'nostrly-nonce')) {
-            wp_send_json_error(['message' => __('Session Expired. Please refresh the page and try again.', 'nostrly')]);
-        }
+        // Verify nonce
+        Nostrly::verify_ajax_nonce();
 
         // Sanitize and validate input data
         $resp = [];
@@ -260,10 +258,8 @@ class NostrlyRegister
      */
     public function ajax_nostrly_checkout()
     {
-        // Sanitize and verify nonce
-        if (!wp_verify_nonce($_POST['nonce'] ?? '', 'nostrly-nonce')) {
-            wp_send_json_error(['message' => __('Session Expired. Please refresh the page and try again.', 'nostrly')]);
-        }
+        // Verify nonce
+        Nostrly::verify_ajax_nonce();
 
         // Sanitize input
         $name = sanitize_text_field($_POST['name'] ?? '');
@@ -326,10 +322,8 @@ class NostrlyRegister
      */
     public function ajax_nostrly_pmtcheck()
     {
-        // Sanitize and verify nonce
-        if (!wp_verify_nonce($_POST['nonce'] ?? '', 'nostrly-nonce')) {
-            wp_send_json_error(['message' => __('Session Expired. Please refresh the page and try again.', 'nostrly')]);
-        }
+        // Verify nonce
+        Nostrly::verify_ajax_nonce();
 
         // Validate token: the payment id, then the claim code if this page has it
         if (!preg_match('/^([0-9a-f]{16,64})(?:\.([0-9a-f]{64}))?$/', (string) ($_POST['token'] ?? ''), $m)) {

@@ -156,6 +156,23 @@ class Nostrly
         }
     }
 
+    /**
+     * Verifies the AJAX nonce, or ends the request with an error.
+     *
+     * The error carries a fresh nonce for wpPost() to retry with, as a cached
+     * page can hold one from another session.
+     */
+    public static function verify_ajax_nonce(): void
+    {
+        $nonce = sanitize_text_field(wp_unslash($_POST['nonce'] ?? ''));
+        if (!wp_verify_nonce($nonce, 'nostrly-nonce')) {
+            wp_send_json_error([
+                'message' => __('Session Expired. Please refresh the page and try again.', 'nostrly'),
+                'nonce' => wp_create_nonce('nostrly-nonce'),
+            ]);
+        }
+    }
+
     public function enqueue_scripts()
     {
         // Adds our global ajax data before jQuery

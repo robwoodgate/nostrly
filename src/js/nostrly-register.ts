@@ -2,11 +2,9 @@
 import { nip19 } from "nostr-tools";
 import toastr from "toastr";
 import { copyTextToClipboard, doConfettiBomb, getErrorMessage } from "./utils";
+import { wpPost, type WpAjaxResponse } from "./wp-ajax";
 
 declare const nostrly_ajax: {
-  relays: string[];
-  ajax_url: string;
-  nonce: string;
   domain: string;
 };
 
@@ -15,14 +13,13 @@ declare const PaidInSats: {
   invoice(payUrl: string): Promise<{ invoice: string | null; state: string }>;
 };
 
-type WpAjaxResponse<T = any> = { success: boolean; data: T };
-
 type AvailablityResponse = {
   available: boolean;
   name: string;
   length: number;
   price: string;
   reason?: string; // errors
+  message?: string; // request rejected
 };
 
 type CheckoutResponse = {
@@ -51,7 +48,7 @@ jQuery(function ($) {
   let stage = 0; // used to disable listener functions
   let timeout: ReturnType<typeof setTimeout> | undefined;
   let valid = { name: false, pubkey: false };
-  let currentAjax: JQuery.jqXHR | null = null;
+  let checkId = 0; // identifies the latest name check
 
   // DOM elements
   const $username = $("#reg-username");
@@ -172,8 +169,8 @@ jQuery(function ($) {
   }
 
   // Fetch name availability from server
-  function fetchAvailability() {
-    if (currentAjax) currentAjax.abort();
+  async function fetchAvailability(): Promise<void> {
+    const id = ++checkId;
     const name = String($username.val() ?? "");
     const minLength = parseInt($username.attr("minLength") ?? "0", 10);
     if (name.length < minLength) {
@@ -184,19 +181,15 @@ jQuery(function ($) {
       return;
     }
 
-    currentAjax = $.ajax({
-      url: nostrly_ajax.ajax_url,
-      method: "POST",
-      data: {
+    try {
+      const res = await wpPost<AvailablityResponse>({
         action: "nostrly_usrcheck",
-        nonce: nostrly_ajax.nonce,
-        name: $username.val(),
-      },
-      success: handleAvailabilityResponse,
-      error: function (_xhr, status, error) {
-        if (status !== "abort") handleAvailabilityError(error);
-      },
-    });
+        name,
+      });
+      if (id === checkId) handleAvailabilityResponse(res);
+    } catch (e) {
+      if (id === checkId) handleAvailabilityError(e);
+    }
   }
 
   // Handle server response for name availability
@@ -215,7 +208,9 @@ jQuery(function ($) {
         );
     } else {
       $username.attr("data-valid", "no");
-      $status.attr("data-available", "no").text(`✖ ${res.data.reason}`);
+      $status
+        .attr("data-available", "no")
+        .text(`✖ ${res.data.reason ?? res.data.message}`);
     }
   }
 
@@ -255,16 +250,10 @@ jQuery(function ($) {
     }
 
     try {
-      const response = await $.ajax({
-        url: nostrly_ajax.ajax_url,
-        method: "POST",
-        data: {
-          action: "nostrly_checkout",
-          nonce: nostrly_ajax.nonce,
-          name: $username.val() ?? "",
-          pubkey: pk,
-        },
-        dataType: "json", // Ensure JSON response
+      const response = await wpPost<CheckoutResponse>({
+        action: "nostrly_checkout",
+        name: $username.val() ?? "",
+        pubkey: pk,
       });
 
       // Handle response inline or via separate functions
@@ -387,24 +376,21 @@ jQuery(function ($) {
     }
 
     let done = false;
-    function checkPaymentStatus() {
+    async function checkPaymentStatus(): Promise<void> {
       if (done) return;
-      $.ajax({
-        url: nostrly_ajax.ajax_url,
-        method: "POST",
-        data: {
+      try {
+        const res = await wpPost<PaymentResponse>({
           action: "nostrly_pmtcheck",
-          nonce: nostrly_ajax.nonce,
           token: data.token,
-          name: name,
-        },
-        success: handlePaymentResponse,
-        error: (e) => console.error("Payment Check Error:", e),
-      }).always(() => {
-        if (!done) {
-          setTimeout(checkPaymentStatus, 5000); // poll every 5 seconds unless done
-        }
-      });
+          name,
+        });
+        handlePaymentResponse(res);
+      } catch (e) {
+        console.error("Payment Check Error:", e);
+      }
+      if (!done) {
+        setTimeout(checkPaymentStatus, 5000); // poll every 5 seconds unless done
+      }
     }
     checkPaymentStatus(); // kick it off immediately
 
